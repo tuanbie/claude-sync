@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ccproj - chon du an va chay Claude trong tmux (dung tren EC2 hoac bat ky may nao)
 #
-#   ccproj                 menu chon du an -> mo claude (tmux, attach)
+#   ccproj                 menu chon du an -> chon "moi" hoac "tiep tuc session cu"
+#   ccproj resume <ten>    mo danh sach session cu cua du an (claude --resume)
 #   ccproj open <ten>      clone neu chua co, mo/attach tmux "claude" cho du an
 #   ccproj rc <ten>        chay Remote Control cho du an (dieu khien tu app Claude / claude.ai/code)
 #   ccproj rc-all          bat Remote Control cho tat ca du an co danh dau rc=1
@@ -14,7 +15,7 @@ LIST="$REPO/projects.tsv"
 PERM="${CCPROJ_PERMISSION_MODE:-acceptEdits}"
 
 need() { command -v "$1" >/dev/null || { echo "Thieu $1"; exit 1; }; }
-need tmux
+has_tmux() { command -v tmux >/dev/null; }
 
 row() { awk -F'\t' -v n="$1" '$1==n' "$LIST"; }
 names() { grep -v '^#' "$LIST" | awk -F'\t' 'NF>=3{print $1}'; }
@@ -22,7 +23,8 @@ names() { grep -v '^#' "$LIST" | awk -F'\t' 'NF>=3{print $1}'; }
 ensure() {
   local r; r=$(row "$1"); [ -n "$r" ] || { echo "Khong co du an: $1"; exit 1; }
   local url dir; url=$(cut -f2 <<<"$r"); dir="$HOME/$(cut -f3 <<<"$r")"
-  if [ ! -d "$dir/.git" ]; then
+  if [ "$url" = "-" ]; then mkdir -p "$dir"
+  elif [ ! -d "$dir/.git" ]; then
     echo "Clone $url -> $dir" >&2
     mkdir -p "$(dirname "$dir")"
     git clone "$url" "$dir" >&2
@@ -38,13 +40,25 @@ pick() {
 sess() { echo "cc-$1" | tr '.:' '__'; }
 
 open_claude() {
-  local n="$1" dir s; dir=$(ensure "$n"); s=$(sess "$n")
+  local n="$1" mode="${2:-}" dir s cmd; dir=$(ensure "$n"); s=$(sess "$n")
   ccsync pull -q || true
-  tmux has-session -t "$s" 2>/dev/null || tmux new-session -d -s "$s" -c "$dir" "claude; exec \$SHELL"
+  if [ -z "$mode" ]; then
+    echo "Du an: $n  ($dir)"
+    [ -f "$HOME/.claude/handoff/$(basename "$dir").md" ] && echo "  (co ghi chu handoff -> noi voi Claude: doc handoff)"
+    echo "  1) Tiep tuc session cu (chon tu danh sach)"
+    echo "  2) Tiep tuc session gan nhat"
+    echo "  3) Session moi"
+    read -r -p "Chon [1]: " c
+    case "${c:-1}" in 2) mode=continue;; 3) mode=new;; *) mode=resume;; esac
+  fi
+  case "$mode" in resume) cmd="claude --resume";; continue) cmd="claude --continue";; *) cmd="claude";; esac
+  if ! has_tmux || [ "${CCPROJ_NO_TMUX:-}" = 1 ]; then cd "$dir" && exec $cmd; fi
+  tmux has-session -t "$s" 2>/dev/null || tmux new-session -d -s "$s" -c "$dir" "$cmd; exec \$SHELL"
   if [ -n "${TMUX:-}" ]; then tmux switch-client -t "$s"; else tmux attach -t "$s"; fi
 }
 
 start_rc() {
+  need tmux
   local n="$1" dir s; dir=$(ensure "$n"); s="rc-$(sess "$n")"
   if tmux has-session -t "$s" 2>/dev/null; then echo "Remote Control da chay: $n"; return; fi
   tmux new-session -d -s "$s" -c "$dir" \
@@ -54,7 +68,9 @@ start_rc() {
 
 case "${1:-}" in
   "")      n=$(pick); [ -n "$n" ] && open_claude "$n" ;;
-  open)    open_claude "${2:?ten du an}" ;;
+  open)    open_claude "${2:?ten du an}" "${3:-}" ;;
+  resume)  open_claude "${2:-$(pick)}" resume ;;
+  new)     open_claude "${2:-$(pick)}" new ;;
   rc)      start_rc "${2:-$(pick)}" ;;
   rc-all)  grep -v '^#' "$LIST" | awk -F'\t' '$4=="1"{print $1}' | while read -r n; do start_rc "$n"; done ;;
   sh)      dir=$(ensure "${2:?ten du an}"); cd "$dir" && exec "$SHELL" ;;
@@ -63,7 +79,8 @@ case "${1:-}" in
     grep -v '^#' "$LIST" | while IFS=$'\t' read -r n url p rc; do
       [ -n "$n" ] || continue
       c=no; [ -d "$HOME/$p/.git" ] && c=yes
-      t=-; tmux has-session -t "$(sess "$n")" 2>/dev/null && t=cli
+      t=-; has_tmux || { printf "%-22s %-6s %-5s ~/%s\n" "$n" "$c" "-" "$p"; continue; }
+      tmux has-session -t "$(sess "$n")" 2>/dev/null && t=cli
       tmux has-session -t "rc-$(sess "$n")" 2>/dev/null && t="$t+rc"
       printf "%-22s %-6s %-5s ~/%s\n" "$n" "$c" "$t" "$p"
     done ;;

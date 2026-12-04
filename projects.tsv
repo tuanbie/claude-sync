@@ -1,4 +1,5 @@
 # ten	git-url	duong-dan (tuong doi HOME, giong tren Mac de memory/session khop)	rc (1 = tu bat Remote Control tren EC2)
+BileTeck	-	Documents/BileTeck	0
 backend	https://github.com/BileTeck-Company/bileedu-backend.git	Documents/BileTeck/backend	0
 bileedu-launch	https://github.com/BileTeck-Company/bileedu-launch.git	Documents/BileTeck/bileedu-launch	0
 bileedu-website	https://github.com/BileTeck-Company/bileedu-website.git	Documents/BileTeck/bileedu-website	0
