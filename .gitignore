@@ -1,0 +1,4 @@
+.ccsync.lock
+*.tmp
+*.ccsync-tmp
+.DS_Store

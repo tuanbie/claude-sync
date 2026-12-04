@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# ccproj - chon du an va chay Claude trong tmux (dung tren EC2 hoac bat ky may nao)
+#
+#   ccproj                 menu chon du an -> mo claude (tmux, attach)
+#   ccproj open <ten>      clone neu chua co, mo/attach tmux "claude" cho du an
+#   ccproj rc <ten>        chay Remote Control cho du an (dieu khien tu app Claude / claude.ai/code)
+#   ccproj rc-all          bat Remote Control cho tat ca du an co danh dau rc=1
+#   ccproj ls              liet ke du an + trang thai
+#   ccproj add <ten> <git-url> <duong-dan-tuong-doi-HOME> [rc]
+#   ccproj sh <ten>        mo shell trong thu muc du an (de build/test/push)
+set -euo pipefail
+REPO="${CCSYNC_REPO:-$HOME/claude-sync}"
+LIST="$REPO/projects.tsv"
+PERM="${CCPROJ_PERMISSION_MODE:-acceptEdits}"
+
+need() { command -v "$1" >/dev/null || { echo "Thieu $1"; exit 1; }; }
+need tmux
+
+row() { awk -F'\t' -v n="$1" '$1==n' "$LIST"; }
+names() { grep -v '^#' "$LIST" | awk -F'\t' 'NF>=3{print $1}'; }
+
+ensure() {
+  local r; r=$(row "$1"); [ -n "$r" ] || { echo "Khong co du an: $1"; exit 1; }
+  local url dir; url=$(cut -f2 <<<"$r"); dir="$HOME/$(cut -f3 <<<"$r")"
+  if [ ! -d "$dir/.git" ]; then
+    echo "Clone $url -> $dir" >&2
+    mkdir -p "$(dirname "$dir")"
+    git clone "$url" "$dir" >&2
+  fi
+  echo "$dir"
+}
+
+pick() {
+  if command -v fzf >/dev/null; then names | fzf --prompt="Du an> " --height=40%
+  else select n in $(names); do echo "$n"; break; done; fi
+}
+
+sess() { echo "cc-$1" | tr '.:' '__'; }
+
+open_claude() {
+  local n="$1" dir s; dir=$(ensure "$n"); s=$(sess "$n")
+  ccsync pull -q || true
+  tmux has-session -t "$s" 2>/dev/null || tmux new-session -d -s "$s" -c "$dir" "claude; exec \$SHELL"
+  if [ -n "${TMUX:-}" ]; then tmux switch-client -t "$s"; else tmux attach -t "$s"; fi
+}
+
+start_rc() {
+  local n="$1" dir s; dir=$(ensure "$n"); s="rc-$(sess "$n")"
+  if tmux has-session -t "$s" 2>/dev/null; then echo "Remote Control da chay: $n"; return; fi
+  tmux new-session -d -s "$s" -c "$dir" \
+    "while true; do claude remote-control --name '$n' --permission-mode $PERM; echo 'restart sau 10s'; sleep 10; done"
+  echo "Bat Remote Control: $n  -> mo app Claude / claude.ai/code, chon session '$n'"
+}
+
+case "${1:-}" in
+  "")      n=$(pick); [ -n "$n" ] && open_claude "$n" ;;
+  open)    open_claude "${2:?ten du an}" ;;
+  rc)      start_rc "${2:-$(pick)}" ;;
+  rc-all)  grep -v '^#' "$LIST" | awk -F'\t' '$4=="1"{print $1}' | while read -r n; do start_rc "$n"; done ;;
+  sh)      dir=$(ensure "${2:?ten du an}"); cd "$dir" && exec "$SHELL" ;;
+  ls)
+    printf "%-22s %-6s %-5s %s\n" TEN CLONE TMUX DUONG-DAN
+    grep -v '^#' "$LIST" | while IFS=$'\t' read -r n url p rc; do
+      [ -n "$n" ] || continue
+      c=no; [ -d "$HOME/$p/.git" ] && c=yes
+      t=-; tmux has-session -t "$(sess "$n")" 2>/dev/null && t=cli
+      tmux has-session -t "rc-$(sess "$n")" 2>/dev/null && t="$t+rc"
+      printf "%-22s %-6s %-5s ~/%s\n" "$n" "$c" "$t" "$p"
+    done ;;
+  add)
+    printf "%s\t%s\t%s\t%s\n" "${2:?ten}" "${3:?git-url}" "${4:?duong-dan}" "${5:-0}" >> "$LIST"
+    git -C "$REPO" add projects.tsv && git -C "$REPO" commit -qm "add project $2" && git -C "$REPO" push -q || true
+    echo "Da them $2" ;;
+  *) sed -n '2,12p' "$0" ;;
+esac

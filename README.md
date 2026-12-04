@@ -1,0 +1,41 @@
+# claude-sync (private)
+
+Đồng bộ `~/.claude` giữa các máy (Mac, EC2...) qua repo này, và chạy Claude Code 24/7 trên EC2, điều khiển từ điện thoại hoặc máy khác.
+
+## Được đồng bộ
+| Mục | Ghi chú |
+|---|---|
+| `settings.json`, `CLAUDE.md`, `keybindings.json`, `statusline-command.sh` | đường dẫn HOME được đổi tự động theo máy |
+| `skills/`, `agents/`, `commands/`, `output-styles/` | trừ `skills/synced` (claude.ai tự quản) |
+| `handoff/` | ghi chú bàn giao, tạo bằng skill `handoff` |
+| `projects/*/memory/` | memory theo dự án |
+| `projects/*/*.jsonl` | session: **gzip + che secret + thay ảnh bằng ảnh 1×1** → vẫn `claude --resume <id>` được |
+
+Không đồng bộ: thông tin đăng nhập, `history.jsonl`, cache, `file-history`, subagent logs, dự án trong `ccsync.exclude` (mặc định Terralogic).
+Thư mục project được chuẩn hoá theo HOME (`HOME-Documents-BileTeck`), nên chỉ cần clone code về **cùng đường dẫn tương đối** (`~/Documents/BileTeck/...`) là memory/session khớp.
+
+## Lệnh
+```bash
+ccsync            # pull + push
+ccsync status     # xem trước
+ccsync compact    # xoá lịch sử git khi repo phình (máy khác tự reset)
+ccproj            # chọn dự án → mở claude trong tmux
+ccproj rc <tên>   # bật Remote Control cho dự án → điều khiển từ app Claude / claude.ai/code
+ccproj ls | sh <tên> | add <tên> <url> <đường-dẫn> [1]
+```
+Hook tự động: đầu session `ccsync pull`, cuối session `ccsync sync`. Trên EC2 có thêm systemd timer chạy mỗi 10 phút.
+
+## Cài trên máy mới (Mac/Linux)
+```bash
+gh repo clone tuanbie/claude-sync ~/claude-sync && ~/claude-sync/install.sh && ccsync pull
+```
+
+## EC2
+```bash
+~/claude-sync/ec2/deploy.sh ubuntu@<IP> ~/path/key.pem   # chạy trên Mac
+ssh -i key.pem ubuntu@<IP> -t claude                     # đăng nhập Claude 1 lần, /exit
+ssh ... 'sudo tailscale up --ssh'                        # tuỳ chọn: VPN, sau đó đóng port 22
+```
+Security group: chỉ mở 22/tcp (và 60000-61000/udp nếu dùng mosh) cho IP của bạn. Có Tailscale rồi thì đóng hẳn 22.
+
+Làm việc trên EC2: `ccproj open backend`, code, `git push` → CI/CD build như bình thường. Trên điện thoại: app Claude → Code → chọn session `backend` (Remote Control) hoặc Termius qua Tailscale → `tmux attach`.

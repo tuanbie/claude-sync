@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""ccsync - dong bo ~/.claude (memory, skills, sessions, handoff...) qua git repo private.
+
+  ccsync sync     pull + apply + push (mac dinh)
+  ccsync pull     chi keo ve va ap vao ~/.claude
+  ccsync push     chi day thay doi local len
+  ccsync status   xem file se day / se keo
+  ccsync compact  xoa lich su git (giu ban hien tai) de repo khong phinh to
+  --idle N        bo qua session vua sua trong N giay (dung cho timer)
+  File ccsync.exclude trong repo: moi dong 1 regex tren key (vd ^projects/HOME-Documents-terralogic)
+
+Quy tac:
+  - Session *.jsonl: loc secret + doi duong dan HOME thanh placeholder, gzip.
+  - Duong dan thu muc project duoc chuan hoa theo HOME -> resume duoc tren may khac
+    mien la repo nam o cung duong dan tuong doi (vd ~/Documents/BileTeck/backend).
+  - Ban moi hon (theo mtime goc) thang. Khong lan truyen thao tac xoa.
+"""
+import fcntl
+import gzip
+import io
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR", os.path.join(HOME, ".claude"))
+REPO = os.environ.get("CCSYNC_REPO", os.path.join(HOME, "claude-sync"))
+DATA = os.path.join(REPO, "data")
+META = os.path.join(REPO, "meta")  # <rel>.json : {"mtime":..., "host":...}
+STATE = os.path.join(CLAUDE, ".ccsync-state.json")
+HOST = socket.gethostname().split(".")[0]
+HOME_TOKEN = "/__CCSYNC_HOME__"
+
+TOP_FILES = ["settings.json", "CLAUDE.md", "keybindings.json", "statusline-command.sh"]
+TOP_DIRS = ["skills", "agents", "commands", "handoff", "output-styles"]
+SKIP_NAMES = {".DS_Store", "node_modules", ".git", "synced", ".trash", "__pycache__"}
+MAX_SESSION_BYTES = 150 * 1024 * 1024
+
+SECRET_PATTERNS = [
+    re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"),
+    re.compile(r"sk-(?:proj-)?[A-Za-z0-9_\-]{32,}"),
+    re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{50,}"),
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"xox[abprs]-[A-Za-z0-9\-]{10,}"),
+    re.compile(r"AIza[0-9A-Za-z_\-]{35}"),
+    re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
+    re.compile(r"(?i)((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^:\s/\"']+:)[^@\s\"']+(?=@)"),
+    re.compile(r"(?i)((?:aws_secret_access_key|secret_key|api_key|apikey|client_secret|password|passwd|token)[\"']?\s*[:=]\s*[\"']?)([^\s\"'\\,]{8,})"),
+]
+
+
+TINY_PNG = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
+
+
+def clean(obj, flag):
+    """thay anh base64 lon bang anh 1x1 va loc secret tren tung chuoi (giu JSON hop le)"""
+    if isinstance(obj, dict):
+        if obj.get("type") == "base64" and str(obj.get("media_type", "")).startswith("image/") \
+                and len(obj.get("data", "")) > 2000:
+            obj["data"] = TINY_PNG
+            obj["media_type"] = "image/png"
+            flag[0] = True
+            return obj
+        for k in obj:
+            obj[k] = clean(obj[k], flag)
+    elif isinstance(obj, list):
+        for i in range(len(obj)):
+            obj[i] = clean(obj[i], flag)
+    elif isinstance(obj, str) and len(obj) >= 8:
+        r = redact(obj)
+        if r != obj:
+            flag[0] = True
+            return r
+    return obj
+
+
+def clean_session(txt):
+    out = []
+    for line in txt.splitlines(True):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            out.append(line)
+            continue
+        flag = [False]
+        o = clean(o, flag)
+        if flag[0]:
+            line = json.dumps(o, ensure_ascii=False, separators=(",", ":")) + "\n"
+        out.append(line)
+    return "".join(out)
+
+
+def load_excludes():
+    pats = []
+    p = os.path.join(REPO, "ccsync.exclude")
+    if os.path.exists(p):
+        for l in open(p):
+            l = l.strip()
+            if l and not l.startswith("#"):
+                pats.append(re.compile(l))
+    return pats
+
+
+EXCLUDES = []
+
+
+def excluded(key):
+    return any(p.search(key) for p in EXCLUDES)
+
+
+def enc(path):
+    return re.sub(r"[^A-Za-z0-9]", "-", path)
+
+
+ENC_HOME = enc(HOME)
+
+
+# ---------- duong dan local <-> key trong repo ----------
+def local_to_key(rel):
+    """rel la duong dan tuong doi trong ~/.claude"""
+    parts = rel.split(os.sep)
+    if parts[0] == "projects" and len(parts) > 1 and parts[1].startswith(ENC_HOME):
+        parts[1] = "HOME" + parts[1][len(ENC_HOME):]
+    key = "/".join(parts)
+    if key.startswith("projects/") and key.endswith(".jsonl"):
+        key += ".gz"
+    return key
+
+
+def key_to_local(key):
+    parts = key.split("/")
+    if parts[0] == "projects" and len(parts) > 1 and parts[1].startswith("HOME"):
+        parts[1] = ENC_HOME + parts[1][len("HOME"):]
+    p = os.path.join(CLAUDE, *parts)
+    if p.endswith(".jsonl.gz"):
+        p = p[:-3]
+    return p
+
+
+# ---------- bien doi noi dung ----------
+def redact(text):
+    for pat in SECRET_PATTERNS:
+        if pat.groups:
+            text = pat.sub(lambda m: m.group(1) + "[REDACTED]", text)
+        else:
+            text = pat.sub("[REDACTED]", text)
+    return text
+
+
+def to_repo_bytes(local_path, key):
+    with open(local_path, "rb") as f:
+        raw = f.read()
+    if key.endswith(".gz") or key.endswith(".json") or key.endswith(".sh"):
+        txt = raw.decode("utf-8", "replace").replace(HOME, HOME_TOKEN)
+        if key.endswith(".gz"):
+            txt = clean_session(txt)
+        raw = txt.encode("utf-8")
+    if key.endswith(".gz"):
+        buf = io.BytesIO()
+        with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0, compresslevel=9) as g:
+            g.write(raw)
+        raw = buf.getvalue()
+    return raw
+
+
+def from_repo_bytes(repo_path, key):
+    with open(repo_path, "rb") as f:
+        raw = f.read()
+    if key.endswith(".gz"):
+        raw = gzip.decompress(raw)
+    if key.endswith(".gz") or key.endswith(".json") or key.endswith(".sh"):
+        raw = raw.decode("utf-8", "replace").replace(HOME_TOKEN, HOME).encode("utf-8")
+    return raw
+
+
+# ---------- liet ke file local ----------
+def walk(base):
+    for root, dirs, files in os.walk(base):
+        dirs[:] = [d for d in dirs if d not in SKIP_NAMES]
+        for fn in files:
+            if fn not in SKIP_NAMES and not fn.startswith(".ccsync"):
+                yield os.path.join(root, fn)
+
+
+def local_files():
+    out = []
+    for f in TOP_FILES:
+        p = os.path.join(CLAUDE, f)
+        if os.path.isfile(p):
+            out.append(p)
+    for d in TOP_DIRS:
+        p = os.path.join(CLAUDE, d)
+        if os.path.isdir(p):
+            out.extend(walk(p))
+    pdir = os.path.join(CLAUDE, "projects")
+    if os.path.isdir(pdir):
+        for proj in os.listdir(pdir):
+            pp = os.path.join(pdir, proj)
+            if not os.path.isdir(pp):
+                continue
+            mem = os.path.join(pp, "memory")
+            if os.path.isdir(mem):
+                out.extend(walk(mem))
+            for fn in os.listdir(pp):  # chi session cap 1, bo subagents/tool-results
+                fp = os.path.join(pp, fn)
+                if fn.endswith(".jsonl") and os.path.isfile(fp) and os.path.getsize(fp) <= MAX_SESSION_BYTES:
+                    out.append(fp)
+    return out
+
+
+# ---------- tien ich ----------
+def git(*args, check=True):
+    r = subprocess.run(["git", "-C", REPO] + list(args), capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise SystemExit("git %s failed:\n%s%s" % (" ".join(args), r.stdout, r.stderr))
+    return r
+
+
+def load_json(p, default):
+    try:
+        with open(p) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save_json(p, obj):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, indent=0, sort_keys=True)
+    os.replace(tmp, p)
+
+
+def write_bytes(p, data, mtime=None):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".ccsync-tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, p)
+    if mtime is not None:
+        os.utime(p, (mtime, mtime))
+
+
+def repo_keys():
+    keys = []
+    for p in walk(META):
+        if p.endswith(".json"):
+            keys.append(os.path.relpath(p, META)[: -len(".json")].replace(os.sep, "/"))
+    return keys
+
+
+def say(quiet, *a):
+    if not quiet:
+        print(*a)
+
+
+# ---------- cac buoc ----------
+def apply_remote(state, quiet, dry=False):
+    n = 0
+    for key in repo_keys():
+        if excluded(key):
+            continue
+        meta = load_json(os.path.join(META, key + ".json"), {})
+        rm = meta.get("mtime", 0)
+        lp = key_to_local(key)
+        lm = os.path.getmtime(lp) if os.path.exists(lp) else None
+        synced = state.get(key)
+        if lm is not None and rm <= lm + 1:
+            continue
+        if lm is not None and synced is not None and abs(lm - synced) > 1 and not key.endswith(".gz"):
+            # ca hai phia cung sua -> giu ban local thanh .conflict
+            if not dry:
+                os.replace(lp, lp + ".conflict-%s" % time.strftime("%Y%m%d%H%M%S"))
+            say(quiet, "  ! conflict, giu ban local: %s.conflict-*" % lp)
+        say(quiet, "  <- %s  (%s)" % (key, meta.get("host", "?")))
+        if not dry:
+            write_bytes(lp, from_repo_bytes(os.path.join(DATA, key), key), rm)
+            state[key] = rm
+        n += 1
+    return n
+
+
+def collect_local(state, quiet, dry=False, idle=0):
+    n = 0
+    now = time.time()
+    for lp in local_files():
+        rel = os.path.relpath(lp, CLAUDE)
+        key = local_to_key(rel)
+        if excluded(key):
+            continue
+        lm = os.path.getmtime(lp)
+        if idle and key.endswith(".gz") and now - lm < idle:
+            continue
+        meta = load_json(os.path.join(META, key + ".json"), None)
+        if meta is not None and lm <= meta.get("mtime", 0) + 1:
+            continue
+        say(quiet, "  -> %s" % key)
+        if not dry:
+            write_bytes(os.path.join(DATA, key), to_repo_bytes(lp, key))
+            save_json(os.path.join(META, key + ".json"), {"mtime": lm, "host": HOST})
+            state[key] = lm
+        n += 1
+    return n
+
+
+def git_pull(quiet):
+    if git("pull", "--rebase", "-X", "theirs", "--quiet", check=False).returncode == 0:
+        return
+    # lich su bi compact o may khac / rebase hong -> lay ban tren remote (du lieu that nam o ~/.claude)
+    git("rebase", "--abort", check=False)
+    git("fetch", "--quiet", "origin")
+    branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    git("reset", "--hard", "--quiet", "origin/" + branch)
+    say(quiet, "ccsync: dong bo lai theo origin/%s" % branch)
+
+
+def compact():
+    branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    git("checkout", "-q", "--orphan", "ccsync-compact")
+    git("add", "-A")
+    git("commit", "-q", "-m", "compact %s" % time.strftime("%Y-%m-%d"))
+    git("branch", "-D", branch)
+    git("branch", "-m", branch)
+    if has_remote():
+        git("push", "-q", "--force", "-u", "origin", branch)
+    git("gc", "--prune=now", "--quiet", check=False)
+    print("Da compact lich su. May khac se tu reset o lan sync toi.")
+
+
+def has_remote():
+    return bool(git("remote", check=False).stdout.strip())
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "sync"
+    quiet = "-q" in sys.argv or "--quiet" in sys.argv
+    idle = int(sys.argv[sys.argv.index("--idle") + 1]) if "--idle" in sys.argv else 0
+    EXCLUDES.extend(load_excludes())
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__)
+        return
+    os.makedirs(DATA, exist_ok=True)
+    lock = open(os.path.join(REPO, ".ccsync.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        say(quiet, "ccsync dang chay o noi khac, bo qua.")
+        return
+    state = load_json(STATE, {})
+
+    if cmd == "compact":
+        compact()
+        return
+    if cmd == "status":
+        print("Se keo ve:")
+        apply_remote(state, False, dry=True)
+        print("Se day len:")
+        collect_local(state, False, dry=True)
+        return
+
+    if cmd in ("sync", "pull") and has_remote():
+        git_pull(quiet)
+    if cmd in ("sync", "pull"):
+        n = apply_remote(state, quiet)
+        say(quiet, "ccsync: %d file keo ve" % n)
+    if cmd in ("sync", "push"):
+        n = collect_local(state, quiet, idle=idle)
+        save_json(STATE, state)
+        git("add", "-A", "data", "meta")
+        if git("diff", "--cached", "--quiet", check=False).returncode != 0:
+            git("commit", "-q", "-m", "sync from %s %s" % (HOST, time.strftime("%Y-%m-%d %H:%M")))
+        if has_remote():
+            if git("push", "-q", "-u", "origin", "HEAD", check=False).returncode != 0:
+                git_pull(quiet)
+                git("push", "-q", "-u", "origin", "HEAD")
+        say(quiet, "ccsync: %d file day len" % n)
+    save_json(STATE, state)
+
+
+if __name__ == "__main__":
+    main()
