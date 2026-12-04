@@ -1,0 +1,3 @@
+- [Autonomous workflow](autonomous-workflow.md) — work through milestones, verify, commit; push only on request
+- [BileEdu repos](bileedu-repos.md) — 7 separate repos, docs in backend/docs, summary doc link
+- [Push only on request](push-only-on-request.md) — never git push / trigger deploys unless user names the branch

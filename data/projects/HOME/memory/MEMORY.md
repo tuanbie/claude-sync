@@ -1,0 +1,7 @@
+- [EduQuest project](eduquest-project.md) — K-12 app plan, repo at ~/Documents/BileTeck/learn
+- [EduQuest admin authz](eduquest-admin-authz.md) — admin web must have RBAC + permission + ABAC
+- [Independent Node projects](independent-node-projects.md) — each deployable has own package.json/lockfile/node_modules, no workspaces
+- [EduQuest progress](eduquest-progress.md) — PRD v2 done + pushed staging; all repos on GitHub staging; read TIEP-TUC.md
+- [EduQuest Postgres decision](eduquest-postgres-decision.md) — business data → PostgreSQL, Mongo only for chat
+- [BileTeck layout](bileteck-layout.md) — BileEdu repos + learn/ + showcase repos; GitHub org BileTeck-Company (push as gh user tuanbie); prod = push dev:prod
+- [Master thesis LRR-SP+PCC](master-thesis-lrrsp-pcc.md) — HUTECH thesis, folder ~/Documents/LuanVan-ThacSi-KhaiPhaDuLieu, key findings
