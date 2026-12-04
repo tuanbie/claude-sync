@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""cl - chon du an + session roi mo Claude.
+
+  cl              chon du an -> chon session (hoac tao moi)
+  cl <du-an>      bo qua buoc chon du an (go mot phan ten cung duoc)
+  cl <du-an> new  mo session moi ngay
+  cl .            dung thu muc hien tai
+Tren may SSH (EC2) tu chay trong tmux de mat ket noi van giu session. CL_TMUX=0/1 de ep.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CLAUDE = os.environ.get("CLAUDE_CONFIG_DIR", os.path.join(HOME, ".claude"))
+REPO = os.environ.get("CCSYNC_REPO", os.path.join(HOME, "claude-sync"))
+LIST = os.path.join(REPO, "projects.tsv")
+NEW = "+ Session moi"
+
+
+def enc(p):
+    return re.sub(r"[^A-Za-z0-9]", "-", p)
+
+
+def sess_dir(d):
+    return os.path.join(CLAUDE, "projects", enc(d))
+
+
+def ago(t):
+    s = time.time() - t
+    if s < 3600:
+        return "%dp truoc" % (s // 60)
+    if s < 86400:
+        return "%dh truoc" % (s // 3600)
+    if s < 86400 * 30:
+        return "%d ngay" % (s // 86400)
+    return time.strftime("%d/%m/%y", time.localtime(t))
+
+
+def projects():
+    out = []
+    if os.path.exists(LIST):
+        for line in open(LIST):
+            if line.startswith("#") or not line.strip():
+                continue
+            f = line.rstrip("\n").split("\t")
+            if len(f) >= 3:
+                out.append({"name": f[0], "url": f[1], "dir": os.path.normpath(os.path.join(HOME, f[2]))})
+    for p in out:
+        sd = sess_dir(p["dir"])
+        ts = [os.path.getmtime(os.path.join(sd, x)) for x in os.listdir(sd) if x.endswith(".jsonl")] if os.path.isdir(sd) else []
+        p["last"] = max(ts) if ts else 0
+    out.sort(key=lambda p: -p["last"])
+    return out
+
+
+def session_title(path):
+    title, prompt = None, None
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        f.seek(max(0, size - 512 * 1024))
+        tail = f.read().decode("utf-8", "replace").splitlines()
+    for line in reversed(tail):
+        if '"custom-title"' in line or '"ai-title"' in line or '"last-prompt"' in line:
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if o.get("type") == "custom-title" and o.get("customTitle"):
+                return o["customTitle"]
+            if o.get("type") == "ai-title" and not title:
+                title = o.get("aiTitle")
+            if o.get("type") == "last-prompt" and not prompt:
+                prompt = o.get("lastPrompt") or o.get("prompt")
+    t = title or prompt
+    if not t:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for i, line in enumerate(f):
+                if i > 200:
+                    break
+                if '"type":"user"' in line:
+                    try:
+                        c = json.loads(line)["message"]["content"]
+                        t = c if isinstance(c, str) else next((x.get("text") for x in c if x.get("type") == "text"), None)
+                        if t:
+                            break
+                    except Exception:
+                        pass
+    return re.sub(r"\s+", " ", str(t or "(khong tieu de)"))[:80]
+
+
+def sessions(d):
+    sd = sess_dir(d)
+    if not os.path.isdir(sd):
+        return []
+    fs = [os.path.join(sd, x) for x in os.listdir(sd) if x.endswith(".jsonl")]
+    fs.sort(key=os.path.getmtime, reverse=True)
+    out = []
+    for p in fs[:40]:
+        if os.path.getsize(p) < 2000:
+            continue
+        out.append({"id": os.path.basename(p)[:-6], "mtime": os.path.getmtime(p), "title": session_title(p)})
+    return out
+
+
+def choose(prompt, items):
+    """items: list of display strings -> index or None"""
+    if not items:
+        return None
+    if shutil.which("fzf"):
+        r = subprocess.run(["fzf", "--prompt", prompt + "> ", "--height", "60%", "--reverse", "--no-sort",
+                            "--delimiter", "\t", "--with-nth", "2.."],
+                           input="\n".join("%d\t%s" % (i, s) for i, s in enumerate(items)),
+                           stdout=subprocess.PIPE, text=True)
+        if r.returncode != 0 or not r.stdout.strip():
+            return None
+        return int(r.stdout.split("\t", 1)[0])
+    print("\n" + prompt + ":")
+    for i, s in enumerate(items, 1):
+        print("  %2d) %s" % (i, s))
+    try:
+        a = input("Chon [1]: ").strip() or "1"
+    except (EOFError, KeyboardInterrupt):
+        return None
+    if a.isdigit() and 1 <= int(a) <= len(items):
+        return int(a) - 1
+    m = [i for i, s in enumerate(items) if a.lower() in s.lower()]
+    return m[0] if m else None
+
+
+def ensure(p):
+    d = p["dir"]
+    if p.get("url", "-") == "-" or os.path.isdir(d):
+        os.makedirs(d, exist_ok=True)
+        return d
+    print("Clone %s -> %s" % (p["url"], d))
+    os.makedirs(os.path.dirname(d), exist_ok=True)
+    subprocess.check_call(["git", "clone", p["url"], d])
+    return d
+
+
+def run(d, args, label):
+    os.chdir(d)
+    cmd = ["claude"] + args
+    use_tmux = os.environ.get("CL_TMUX")
+    use_tmux = use_tmux == "1" if use_tmux in ("0", "1") else bool(os.environ.get("SSH_CONNECTION"))
+    if use_tmux and shutil.which("tmux") and not os.environ.get("TMUX"):
+        name = "cl-" + re.sub(r"[^A-Za-z0-9_-]", "_", label)
+        if subprocess.run(["tmux", "has-session", "-t", name], capture_output=True).returncode != 0:
+            subprocess.call(["tmux", "new-session", "-d", "-s", name, "-c", d, " ".join(cmd) + "; exec $SHELL"])
+        os.execvp("tmux", ["tmux", "attach", "-t", name])
+    os.execvp("claude", cmd)
+
+
+def main():
+    argv = [a for a in sys.argv[1:]]
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return
+    ps = projects()
+    if argv and argv[0] == ".":
+        p = {"name": os.path.basename(os.getcwd()), "dir": os.getcwd(), "url": "-"}
+    elif argv:
+        q = argv[0].lower()
+        m = [p for p in ps if p["name"].lower() == q] or [p for p in ps if q in p["name"].lower()]
+        if not m:
+            sys.exit("Khong thay du an '%s'. Xem: cl" % argv[0])
+        p = m[0]
+    else:
+        here = os.getcwd()
+        items = ["%-24s %-11s ~/%s" % (x["name"], ago(x["last"]) if x["last"] else "-", os.path.relpath(x["dir"], HOME)) for x in ps]
+        items.append("%-24s %-11s %s" % (". (thu muc nay)", "", here.replace(HOME, "~")))
+        i = choose("Du an", items)
+        if i is None:
+            return
+        p = ps[i] if i < len(ps) else {"name": os.path.basename(here), "dir": here, "url": "-"}
+
+    d = ensure(p)
+    if len(argv) > 1 and argv[1] in ("new", "moi"):
+        return run(d, [], p["name"])
+    ss = sessions(d)
+    hand = os.path.join(CLAUDE, "handoff", os.path.basename(d) + ".md")
+    items = [NEW + ("   (co handoff: noi 'doc handoff')" if os.path.exists(hand) else "")]
+    items += ["%-11s %s" % (ago(s["mtime"]), s["title"]) for s in ss]
+    i = choose(p["name"] + " - session", items)
+    if i is None:
+        return
+    if i == 0:
+        run(d, [], p["name"])
+    else:
+        run(d, ["--resume", ss[i - 1]["id"]], p["name"] + "-" + ss[i - 1]["id"][:8])
+
+
+if __name__ == "__main__":
+    main()

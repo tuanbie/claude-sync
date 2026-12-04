@@ -14,7 +14,15 @@
 Không đồng bộ: thông tin đăng nhập, `history.jsonl`, cache, `file-history`, subagent logs, dự án trong `ccsync.exclude` (mặc định Terralogic).
 Thư mục project được chuẩn hoá theo HOME (`HOME-Documents-BileTeck`), nên chỉ cần clone code về **cùng đường dẫn tương đối** (`~/Documents/BileTeck/...`) là memory/session khớp.
 
-## Lệnh
+## Cài trên máy mới — 1 lệnh
+```bash
+gh auth login   # chỉ khi máy chưa đăng nhập tài khoản tuanbie
+bash <(GH_TOKEN=$(gh auth token -u tuanbie) gh api -H 'Accept: application/vnd.github.raw' repos/tuanbie/claude-sync/contents/setup.sh)
+```
+Sau đó mở terminal mới, gõ **`cl`** → chọn dự án → chọn session cũ hoặc `+ Session moi`.
+`cl backend` (bỏ qua bước chọn dự án) · `cl backend new` · `cl .` (thư mục hiện tại)
+
+## Lệnh khác
 ```bash
 ccsync            # pull + push
 ccsync status     # xem trước
