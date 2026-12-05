@@ -5,3 +5,4 @@
 - [EduQuest Postgres decision](eduquest-postgres-decision.md) — business data → PostgreSQL, Mongo only for chat
 - [BileTeck layout](bileteck-layout.md) — BileEdu repos + learn/ + showcase repos; GitHub org BileTeck-Company (push as gh user tuanbie); prod = push dev:prod
 - [Master thesis LRR-SP+PCC](master-thesis-lrrsp-pcc.md) — HUTECH thesis, folder ~/Documents/LuanVan-ThacSi-KhaiPhaDuLieu, key findings
+- [claude-sync setup](claude-sync-setup.md) — ~/.claude sync via tuanbie/claude-sync + EC2 host; GitHub only as tuanbie
