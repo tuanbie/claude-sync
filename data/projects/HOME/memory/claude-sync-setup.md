@@ -12,3 +12,5 @@ Set up 2026-12-04: ~/claude-sync → github.com/tuanbie/claude-sync (private). T
 
 **Why:** user wants to continue work from any device and run Claude 24/7 on EC2, kept separate from BileTeck work.
 **How to apply:** for GitHub actions here use ONLY account tuanbie (repo-local credential helper uses `gh auth token --user tuanbie`; never switch the active gh account, which is JacobNguyen201). EC2 deploy pending: user still needs to provide IP + key. Related: [[bileteck-layout]]
+
+2026-12-08: Old SessionEnd `nohup ccsync sync &` was killed when Claude exited (nothing pushed after Dec 5). Replaced by `ccsync hook` (double-fork/setsid daemon, log ~/.claude/.ccsync-hook.log): Stop hook `--throttle 120` pushes after every turn, SessionEnd pushes at once; `cl` pulls before listing; auto-compact when .git > 800MB; projects.tsv paths follow the BileEdu/ BiOder/ Websites/ layout ([[bileteck-layout]]).
