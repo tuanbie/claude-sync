@@ -61,8 +61,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "nohup $HOME/.local/bin/ccsync sync -q >/dev/null 2>&1 &",
-            "timeout": 5
+            "command": "$HOME/.local/bin/ccsync hook || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/bin/ccsync hook --throttle 120 || true",
+            "timeout": 10
           }
         ]
       }
