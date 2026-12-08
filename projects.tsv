@@ -1,23 +1,20 @@
 # ten	git-url	duong-dan (tuong doi HOME, giong tren Mac de memory/session khop)	rc (1 = tu bat Remote Control tren EC2)
 BileTeck	-	Documents/BileTeck	0
-backend	https://github.com/BileTeck-Company/bileedu-backend.git	Documents/BileTeck/backend	0
-bileedu-launch	https://github.com/BileTeck-Company/bileedu-launch.git	Documents/BileTeck/bileedu-launch	0
-bileedu-website	https://github.com/BileTeck-Company/bileedu-website.git	Documents/BileTeck/bileedu-website	0
-bileteck-website	https://github.com/BileTeck-Company/bileteck-website.git	Documents/BileTeck/bileteck-website	0
-canho-portfolio	https://github.com/BileTeck-Company/canho-portfolio.git	Documents/BileTeck/canho-portfolio	0
-frontend	https://github.com/BileTeck-Company/bileedu-frontend.git	Documents/BileTeck/frontend	0
-gio-mua	https://github.com/BileTeck-Company/gio-mua.git	Documents/BileTeck/gio-mua	0
-hu-finance	https://github.com/BileTeck-Company/hu-finance.git	Documents/BileTeck/hu-finance	0
-lam-chau	https://github.com/BileTeck-Company/lam-chau.git	Documents/BileTeck/lam-chau	0
+backend	https://github.com/BileTeck-Company/bileedu-backend.git	Documents/BileTeck/BileEdu/backend	0
+frontend	https://github.com/BileTeck-Company/bileedu-frontend.git	Documents/BileTeck/BileEdu/frontend	0
+mobile	https://github.com/BileTeck-Company/bileedu-mobile.git	Documents/BileTeck/BileEdu/mobile	0
+platform-api	https://github.com/BileTeck-Company/bileedu-platform-api.git	Documents/BileTeck/BileEdu/platform-api	0
+platform-web	https://github.com/BileTeck-Company/bileedu-platform-web.git	Documents/BileTeck/BileEdu/platform-web	0
+bileedu-website	https://github.com/BileTeck-Company/bileedu-website.git	Documents/BileTeck/BileEdu/bileedu-website	0
+bioder	https://github.com/BileTeck-Company/bioder.git	Documents/BileTeck/BiOder	0
+bileteck-website	https://github.com/BileTeck-Company/bileteck-website.git	Documents/BileTeck/Websites/bileteck-website	0
+gio-mua	https://github.com/BileTeck-Company/gio-mua.git	Documents/BileTeck/Websites/gio-mua	0
+vibetyper	https://github.com/BileTeck-Company/vibetyper.git	Documents/BileTeck/Websites/vibetyper	0
+learn	-	Documents/BileTeck/learn	0
 learn-api	https://github.com/BileTeck-Company/bileedu-learn-api.git	Documents/BileTeck/learn/api	0
 learn-app	https://github.com/BileTeck-Company/bileedu-learn-app.git	Documents/BileTeck/learn/app	0
 learn-docs	https://github.com/BileTeck-Company/bileedu-learn-docs.git	Documents/BileTeck/learn/docs	0
 learn-platform	https://github.com/BileTeck-Company/bileedu-learn-platform.git	Documents/BileTeck/learn/platform	0
-mobile	https://github.com/BileTeck-Company/bileedu-mobile.git	Documents/BileTeck/mobile	0
-nhip-studio	https://github.com/BileTeck-Company/nhip-studio.git	Documents/BileTeck/nhip-studio	0
-platform-api	https://github.com/BileTeck-Company/bileedu-platform-api.git	Documents/BileTeck/platform-api	0
-platform-web	https://github.com/BileTeck-Company/bileedu-platform-web.git	Documents/BileTeck/platform-web	0
-vibetyper	https://github.com/BileTeck-Company/vibetyper.git	Documents/BileTeck/vibetyper	0
 # trieu-an-mobile-RN	https://github.com/trieu-an-hospital/trieu-an-mobile-RN.git	Documents/outsource/trieu-an/trieu-an-mobile-RN	0
 # blazeup-microservice-sa-plans	https://github.com/blazeupai/blazeup-microservice-sa-plans.git	Documents/terralogic/blazeup-microservice-sa-plans	0
 home	-	.	0

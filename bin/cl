@@ -6,6 +6,7 @@
   cl <du-an> new  mo session moi ngay
   cl .            dung thu muc hien tai
 Tren may SSH (EC2) tu chay trong tmux de mat ket noi van giu session. CL_TMUX=0/1 de ep.
+Truoc khi hien danh sach se `ccsync pull` de thay session vua lam o may khac (CL_PULL=0 de bo qua).
 """
 import json
 import os
@@ -161,6 +162,15 @@ def main():
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__)
         return
+    if os.environ.get("CL_PULL", "1") != "0" and shutil.which("ccsync"):
+        # keo session/memory moi nhat tu may khac truoc khi hien danh sach
+        print("Dang keo session moi tu GitHub...", end="\r", flush=True)
+        try:
+            subprocess.run(["ccsync", "pull", "-q"], timeout=45, env=dict(os.environ, CCSYNC_LOCK_WAIT="20"),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            pass
+        print(" " * 40, end="\r", flush=True)
     ps = projects()
     if argv and argv[0] == ".":
         p = {"name": os.path.basename(os.getcwd()), "dir": os.getcwd(), "url": "-"}

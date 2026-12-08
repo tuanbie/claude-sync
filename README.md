@@ -31,7 +31,14 @@ ccproj            # chọn dự án → mở claude trong tmux
 ccproj rc <tên>   # bật Remote Control cho dự án → điều khiển từ app Claude / claude.ai/code
 ccproj ls | sh <tên> | add <tên> <url> <đường-dẫn> [1]
 ```
-Hook tự động: đầu session `ccsync pull`, cuối session `ccsync sync`. Trên EC2 có thêm systemd timer chạy mỗi 10 phút.
+Hook tự động:
+- **Đầu session**: `ccsync pull`. Lệnh `cl` cũng pull trước khi hiện danh sách nên thấy ngay session vừa làm ở máy khác.
+- **Xong mỗi lượt trả lời** (hook `Stop`): `ccsync hook --throttle 120` đẩy session lên GitHub, tối đa 1 lần/2 phút cho mỗi session; lượt cuối trong khoảng chờ vẫn được đẩy khi hết 2 phút.
+- **Thoát session** (`SessionEnd`): đẩy ngay.
+- Hook tách hẳn khỏi Claude (không làm chậm, không bị dừng khi Claude thoát). Nhật ký: `~/.claude/.ccsync-hook.log`.
+- `.git` vượt 800 MB thì tự compact (`CCSYNC_COMPACT_MB` để đổi). Trên EC2 có thêm systemd timer chạy mỗi 10 phút.
+
+Làm tiếp ở máy khác: `cl` → chọn dự án → chọn session → `claude --resume`. Claude đọc lại lịch sử có sẵn thay vì phải giải thích lại từ đầu. Session rất dài thì nên `/compact` trước khi chuyển máy để lượt đầu ở máy mới tốn ít token hơn.
 
 ## Cài trên máy mới (Mac/Linux)
 ```bash

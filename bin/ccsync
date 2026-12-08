@@ -6,6 +6,10 @@
   ccsync push     chi day thay doi local len
   ccsync status   xem file se day / se keo
   ccsync compact  xoa lich su git (giu ban hien tai) de repo khong phinh to
+  ccsync hook     dung trong hook Claude Code (Stop / SessionEnd): doc JSON tu stdin, tach han
+                  khoi Claude (van chay khi Claude da thoat) roi day session len.
+                    --throttle N  moi session day toi da 1 lan / N giay; luot cuoi trong
+                                  khoang cho van duoc day sau khi het N giay (mac dinh 0)
   --idle N        bo qua session vua sua trong N giay (dung cho timer)
   File ccsync.exclude trong repo: moi dong 1 regex tren key (vd ^projects/HOME-Documents-terralogic)
 
@@ -14,6 +18,7 @@ Quy tac:
   - Duong dan thu muc project duoc chuan hoa theo HOME -> resume duoc tren may khac
     mien la repo nam o cung duong dan tuong doi (vd ~/Documents/BileTeck/backend).
   - Ban moi hon (theo mtime goc) thang. Khong lan truyen thao tac xoa.
+  - Sau moi lan day, neu .git lon hon CCSYNC_COMPACT_MB (mac dinh 800) thi tu compact.
 """
 import fcntl
 import gzip
@@ -32,6 +37,9 @@ REPO = os.environ.get("CCSYNC_REPO", os.path.join(HOME, "claude-sync"))
 DATA = os.path.join(REPO, "data")
 META = os.path.join(REPO, "meta")  # <rel>.json : {"mtime":..., "host":...}
 STATE = os.path.join(CLAUDE, ".ccsync-state.json")
+HOOK_STATE = os.path.join(CLAUDE, ".ccsync-hook.json")  # {session_id: lan day cuoi}
+HOOK_LOG = os.path.join(CLAUDE, ".ccsync-hook.log")
+COMPACT_MB = int(os.environ.get("CCSYNC_COMPACT_MB", "800"))
 HOST = socket.gethostname().split(".")[0]
 HOME_TOKEN = "/__CCSYNC_HOME__"
 
@@ -156,6 +164,9 @@ def redact(text):
 def to_repo_bytes(local_path, key):
     with open(local_path, "rb") as f:
         raw = f.read()
+    if key.endswith(".gz") and not raw.endswith(b"\n"):
+        # Claude dang ghi do dong cuoi -> chi lay cac dong da ghi xong
+        raw = raw[: raw.rfind(b"\n") + 1]
     if key.endswith(".gz") or key.endswith(".json") or key.endswith(".sh"):
         txt = raw.decode("utf-8", "replace").replace(HOME, HOME_TOKEN)
         if key.endswith(".gz"):
@@ -163,7 +174,7 @@ def to_repo_bytes(local_path, key):
         raw = txt.encode("utf-8")
     if key.endswith(".gz"):
         buf = io.BytesIO()
-        with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0, compresslevel=9) as g:
+        with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0, compresslevel=6) as g:
             g.write(raw)
         raw = buf.getvalue()
     return raw
@@ -334,6 +345,107 @@ def compact():
     print("Da compact lich su. May khac se tu reset o lan sync toi.")
 
 
+def maybe_compact(quiet):
+    r = git("count-objects", "-v", check=False).stdout
+    kb = sum(int(l.split(":")[1]) for l in r.splitlines() if l.split(":")[0] in ("size", "size-pack"))
+    if kb > COMPACT_MB * 1024:
+        say(quiet, "ccsync: .git %d MB > %d MB -> compact" % (kb // 1024, COMPACT_MB))
+        compact()
+
+
+def take_lock(wait):
+    lock = open(os.path.join(REPO, ".ccsync.lock"), "w")
+    end = time.time() + wait
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return lock
+        except BlockingIOError:
+            if time.time() >= end:
+                return None
+            time.sleep(2)
+
+
+def daemonize():
+    """tach han khoi Claude: hook tra ve ngay, tien trinh con khong bi giet khi Claude thoat"""
+    if os.fork() > 0:
+        os._exit(0)
+    os.setsid()
+    if os.fork() > 0:
+        os._exit(0)
+    os.chdir("/")
+    devnull = os.open(os.devnull, os.O_RDWR)
+    log = os.open(HOOK_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    os.dup2(devnull, 0)
+    os.dup2(log, 1)
+    os.dup2(log, 2)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def hook(throttle):
+    try:
+        info = json.load(sys.stdin)
+    except Exception:
+        info = {}
+    sid = re.sub(r"[^A-Za-z0-9_-]", "", str(info.get("session_id") or "unknown"))
+    event = info.get("hook_event_name", "?")
+    daemonize()
+    if os.path.exists(HOOK_LOG) and os.path.getsize(HOOK_LOG) > 1024 * 1024:
+        open(HOOK_LOG, "w").close()
+    pending = os.path.join(CLAUDE, ".ccsync-pending-" + sid)
+    if throttle:
+        try:
+            if alive(int(open(pending).read().strip() or 0)):
+                return  # da co mot lan day dang cho, no se lay ban moi nhat
+        except (OSError, ValueError):
+            pass
+        with open(pending, "w") as f:
+            f.write(str(os.getpid()))
+        wait = load_json(HOOK_STATE, {}).get(sid, 0) + throttle - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            os.remove(pending)
+        except OSError:
+            pass
+    lock = take_lock(300)
+    if lock is None:
+        print(time.strftime("%F %T"), event, sid, "bo qua: lock ban qua 300s")
+        return
+    t0 = time.time()
+    try:
+        n = do_push(load_json(STATE, {}), True, 0)
+    except SystemExit as e:
+        print(time.strftime("%F %T"), event, sid, "loi:", e)
+        return
+    hs = load_json(HOOK_STATE, {})
+    hs[sid] = time.time()
+    cutoff = time.time() - 30 * 86400
+    save_json(HOOK_STATE, {k: v for k, v in hs.items() if v > cutoff})
+    print(time.strftime("%F %T"), event, sid, "day %d file, %.1fs" % (n, time.time() - t0))
+
+
+def do_push(state, quiet, idle):
+    n = collect_local(state, quiet, idle=idle)
+    save_json(STATE, state)
+    git("add", "-A", "data", "meta")
+    if git("diff", "--cached", "--quiet", check=False).returncode != 0:
+        git("commit", "-q", "-m", "sync from %s %s" % (HOST, time.strftime("%Y-%m-%d %H:%M")))
+    if has_remote():
+        if git("push", "-q", "-u", "origin", "HEAD", check=False).returncode != 0:
+            git_pull(quiet)
+            git("push", "-q", "-u", "origin", "HEAD")
+        maybe_compact(quiet)
+    return n
+
+
 def has_remote():
     return bool(git("remote", check=False).stdout.strip())
 
@@ -347,10 +459,11 @@ def main():
         print(__doc__)
         return
     os.makedirs(DATA, exist_ok=True)
-    lock = open(os.path.join(REPO, ".ccsync.lock"), "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    if cmd == "hook":
+        throttle = int(sys.argv[sys.argv.index("--throttle") + 1]) if "--throttle" in sys.argv else 0
+        return hook(throttle)
+    lock = take_lock(int(os.environ.get("CCSYNC_LOCK_WAIT", "0")))
+    if lock is None:
         say(quiet, "ccsync dang chay o noi khac, bo qua.")
         return
     state = load_json(STATE, {})
@@ -371,15 +484,7 @@ def main():
         n = apply_remote(state, quiet)
         say(quiet, "ccsync: %d file keo ve" % n)
     if cmd in ("sync", "push"):
-        n = collect_local(state, quiet, idle=idle)
-        save_json(STATE, state)
-        git("add", "-A", "data", "meta")
-        if git("diff", "--cached", "--quiet", check=False).returncode != 0:
-            git("commit", "-q", "-m", "sync from %s %s" % (HOST, time.strftime("%Y-%m-%d %H:%M")))
-        if has_remote():
-            if git("push", "-q", "-u", "origin", "HEAD", check=False).returncode != 0:
-                git_pull(quiet)
-                git("push", "-q", "-u", "origin", "HEAD")
+        n = do_push(state, quiet, idle)
         say(quiet, "ccsync: %d file day len" % n)
     save_json(STATE, state)
 
