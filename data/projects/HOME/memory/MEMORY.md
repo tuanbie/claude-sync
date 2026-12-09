@@ -7,3 +7,4 @@
 - [Master thesis LRR-SP+PCC](master-thesis-lrrsp-pcc.md) — HUTECH thesis, folder ~/Documents/LuanVan-ThacSi-KhaiPhaDuLieu, key findings
 - [claude-sync setup](claude-sync-setup.md) — ~/.claude sync via tuanbie/claude-sync + EC2 host; GitHub only as tuanbie
 - [BiOder project](bioder-project.md) — F&B QR-order SaaS at ~/Documents/BileTeck/BiOder; rút gọn arch (PG+Redis), phase 1 scope
+- [Personal portfolio](personal-portfolio.md) — ~/Documents/portfolio, repo tuanbie/portfolio; user deploys to Vercel; title "Software Engineer"
