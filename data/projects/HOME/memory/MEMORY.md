@@ -9,3 +9,4 @@
 - [BiOder project](bioder-project.md) — F&B QR-order SaaS at ~/Documents/BileTeck/BiOder; rút gọn arch (PG+Redis), phase 1 scope
 - [Personal portfolio](personal-portfolio.md) — ~/Documents/portfolio, repo tuanbie/portfolio; user deploys to Vercel; title "Software Engineer"
 - [Gia Phả project](gia-pha-project.md) — family-tree SaaS, 7 repos giapha-* in BileTeck-Company; local ~/Documents/personal/gia-pha; read platform/TIEP-TUC.md
+- [BileTeck auth tokens](bileteck-auth-tokens.md) — all BileTeck apps must use JWT access + rotating refresh token (BileEdu pattern)
