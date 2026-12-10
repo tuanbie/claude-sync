@@ -11,6 +11,6 @@ User decisions: one repo folder `gia-pha` holding separate sources (backend, web
 
 Git identity for personal repos (set repo-local, never global): user.name `tuanbie`, user.email `tuansk1002@gmail.com`; remote `git@github-personal:tuanbie/gia-pha.git`.
 
-Repo created 2026-12-10: https://github.com/tuanbie/gia-pha (private). On this machine gh now holds tuanbie as a secondary account; use `GH_TOKEN=$(gh auth token --user tuanbie) gh ...` and keep JacobNguyen201 active. User decided pricing plans stay switched off (PLANS_ENABLED=false) until they design them.
+2026-12-10: split into one private repo per source in org BileTeck-Company: giapha-backend, -web, -admin, -portfolio, -mobile, -shared, -platform (branch dev; deploy only on `git push origin dev:prod`, BileTeck convention). Local folder ~/Documents/personal/gia-pha holds each as its own git repo (identity tuanbie set per repo). Old monorepo tuanbie/gia-pha is obsolete (its .git backed up at ~/Documents/personal/.backup-gia-pha-monorepo); ask before deleting it. User kept admin console as web (asked about React Native). On this machine gh now holds tuanbie as a secondary account; use `GH_TOKEN=$(gh auth token --user tuanbie) gh ...` and keep JacobNguyen201 active. User decided pricing plans stay switched off (PLANS_ENABLED=false) until they design them.
 
-**How to apply:** read ~/Documents/personal/gia-pha/TIEP-TUC.md first; it lists what's built and the remaining order of work.
+**How to apply:** read ~/Documents/personal/gia-pha/platform/TIEP-TUC.md and BO-CUC.md first; it lists what's built and the remaining order of work.
