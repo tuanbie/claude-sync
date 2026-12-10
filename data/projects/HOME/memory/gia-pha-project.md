@@ -16,3 +16,5 @@ Git identity for personal repos (set repo-local, never global): user.name `tuanb
 **How to apply:** read ~/Documents/personal/gia-pha/platform/TIEP-TUC.md and BO-CUC.md first; it lists what's built and the remaining order of work.
 
 2026-12-10 (evening): auth switched to JWT access + rotating refresh tokens ([[bileteck-auth-tokens]]); first `dev:prod` release done — images build/scan/push to ghcr, server deploy skipped (no DEPLOY_HOST / production environment yet; server .env must include JWT_ACCESS_SECRET). Local full stack: `platform/scripts/docker-local.sh` (http://app.giapha.localhost etc.), browser e2e: `platform/e2e` `npm run auth`. In zsh never write `$r:local` (`:l` modifier) — use `${r}:local`.
+
+**2026-12-10 — no own domain for now:** user chose to stop using their domain and publish via free Cloudflare. User web is exposed with a Quick Tunnel (`platform/scripts/cloudflare-tunnel.sh`, cloudflared container on the `giapha-local` network, URL changes on restart); admin/API stay local. Landing site → `*.pages.dev` was proposed but not done yet (user: "web first"). Demo/admin local passwords rotated (see TAI-KHOAN-LOCAL.md).
