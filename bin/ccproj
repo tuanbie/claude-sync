@@ -44,7 +44,7 @@ open_claude() {
   ccsync pull -q || true
   if [ -z "$mode" ]; then
     echo "Du an: $n  ($dir)"
-    [ -f "$HOME/.claude/handoff/$(basename "$dir").md" ] && echo "  (co ghi chu handoff -> noi voi Claude: doc handoff)"
+    [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/handoff/$(basename "$dir").md" ] && echo "  (co ghi chu handoff -> noi voi Claude: doc handoff)"
     echo "  1) Tiep tuc session cu (chon tu danh sach)"
     echo "  2) Tiep tuc session gan nhat"
     echo "  3) Session moi"

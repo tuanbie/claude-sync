@@ -106,12 +106,13 @@ def clean_session(txt):
 
 def load_excludes():
     pats = []
-    p = os.path.join(REPO, "ccsync.exclude")
-    if os.path.exists(p):
-        for l in open(p):
-            l = l.strip()
-            if l and not l.startswith("#"):
-                pats.append(re.compile(l))
+    # ccsync.exclude trong repo (chung moi may) + $CLAUDE/.ccsync.exclude (rieng may nay)
+    for p in (os.path.join(REPO, "ccsync.exclude"), os.path.join(CLAUDE, ".ccsync.exclude")):
+        if os.path.exists(p):
+            for l in open(p):
+                l = l.strip()
+                if l and not l.startswith("#"):
+                    pats.append(re.compile(l))
     return pats
 
 

@@ -2,3 +2,4 @@
 *.tmp
 *.ccsync-tmp
 .DS_Store
+personal.env
