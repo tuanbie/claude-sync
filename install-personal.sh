@@ -19,10 +19,28 @@ export CLAUDE_CONFIG_DIR="$PCLAUDE"
 export CCSYNC_REPO="$REPO"
 EOF
 
+# Chot chan: lenh ca nhan khong chay trong cay thu muc cong ty / harness
+# (hook cua harness chay voi moi Claude mo trong do va se ghi vao ~/.claude-personal)
+GUARD="$REPO/bin/personal-guard.sh"
+cat > "$GUARD" <<'EOF'
+# sourced boi cac lenh ca nhan (clp, clpp, ...). Dung neu dang o thu muc cong ty / harness.
+_pg_d="$PWD"
+while [ -n "$_pg_d" ] && [ "$_pg_d" != / ]; do
+  if [ -e "$_pg_d/.harness" ] || [ "$_pg_d" = "$HOME/Documents/terralogic" ] || [ "$_pg_d" = "$HOME/terralogic" ]; then
+    echo "Lenh ca nhan khong chay trong thu muc cong ty/harness: $_pg_d" >&2
+    echo "Dung 'cl' (Claude cong ty) o day, hoac cd sang thu muc ca nhan." >&2
+    exit 1
+  fi
+  _pg_d="${_pg_d%/*}"
+done
+unset _pg_d
+EOF
+
 mk() { # mk <ten-lenh> <lenh-that...>
   local name="$1"; shift
   cat > "$BIN/$name" <<EOF
 #!/usr/bin/env bash
+. "$GUARD"
 . "$ENV"
 export PATH="$BIN:\$PATH"
 exec $* "\$@"
@@ -36,6 +54,7 @@ mk claude-p claude
 # cl goi 'ccsync' ben trong -> tro 'ccsync' sang ban ca nhan chi trong tien trinh nay
 cat > "$BIN/clpp" <<EOF
 #!/usr/bin/env bash
+. "$GUARD"
 . "$ENV"
 d=\$(mktemp -d); ln -s "$REPO/bin/ccsync" "\$d/ccsync"
 export PATH="\$d:$BIN:\$PATH"

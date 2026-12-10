@@ -3,3 +3,4 @@
 *.ccsync-tmp
 .DS_Store
 personal.env
+bin/personal-guard.sh
