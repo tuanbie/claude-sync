@@ -11,4 +11,6 @@ User decisions: one repo folder `gia-pha` holding separate sources (backend, web
 
 Git identity for personal repos (set repo-local, never global): user.name `tuanbie`, user.email `tuansk1002@gmail.com`; remote `git@github-personal:tuanbie/gia-pha.git`.
 
+Repo created 2026-12-10: https://github.com/tuanbie/gia-pha (private). On this machine gh now holds tuanbie as a secondary account; use `GH_TOKEN=$(gh auth token --user tuanbie) gh ...` and keep JacobNguyen201 active. User decided pricing plans stay switched off (PLANS_ENABLED=false) until they design them.
+
 **How to apply:** read ~/Documents/personal/gia-pha/TIEP-TUC.md first; it lists what's built and the remaining order of work.
