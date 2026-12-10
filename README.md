@@ -14,6 +14,14 @@
 Không đồng bộ: thông tin đăng nhập, `history.jsonl`, cache, `file-history`, subagent logs, dự án trong `ccsync.exclude` (mặc định Terralogic).
 Thư mục project được chuẩn hoá theo HOME (`HOME-Documents-BileTeck`), nên chỉ cần clone code về **cùng đường dẫn tương đối** (`~/Documents/BileTeck/...`) là memory/session khớp.
 
+## Máy Linux dùng chung với Claude công ty
+`bash install-personal.sh` → Claude cá nhân dùng `~/.claude-personal`, không đụng `~/.claude` của công ty.
+- Lệnh: `clp` (Claude cá nhân), `clpp` (chọn dự án/session như `cl`), `ccsync-p`, `ccproj-p`. `cl` vẫn là Claude công ty.
+- Hook SessionStart/Stop/SessionEnd + systemd timer `ccsync-personal.timer` (10 phút) → đồng bộ như trên Mac.
+- Exclude riêng máy: `~/.claude-personal/.ccsync.exclude` (settings/statusline giữ local; chặn terralogic/blazeup/harness).
+- Dùng tài khoản Claude khác (vd công ty): `claude setup-token`, lưu `export CLAUDE_CODE_OAUTH_TOKEN=...` vào `~/.claude-personal/.oauth-token.env` (chmod 600).
+- Code phải nằm **cùng đường dẫn tương đối như trên Mac** (`~/Documents/BileTeck/...`) để session/memory khớp; `clpp` tự clone đúng chỗ.
+
 ## Cài trên máy mới — 1 lệnh
 ```bash
 gh auth login   # chỉ khi máy chưa đăng nhập tài khoản tuanbie
