@@ -8,3 +8,4 @@
 - [claude-sync setup](claude-sync-setup.md) — ~/.claude sync via tuanbie/claude-sync + EC2 host; GitHub only as tuanbie
 - [BiOder project](bioder-project.md) — F&B QR-order SaaS at ~/Documents/BileTeck/BiOder; rút gọn arch (PG+Redis), phase 1 scope
 - [Personal portfolio](personal-portfolio.md) — ~/Documents/portfolio, repo tuanbie/portfolio; user deploys to Vercel; title "Software Engineer"
+- [Gia Phả project](gia-pha-project.md) — family-tree SaaS at ~/Documents/personal/gia-pha; read TIEP-TUC.md
