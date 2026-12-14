@@ -18,3 +18,11 @@ learn-platform	https://github.com/BileTeck-Company/bileedu-learn-platform.git	Do
 # trieu-an-mobile-RN	https://github.com/trieu-an-hospital/trieu-an-mobile-RN.git	Documents/outsource/trieu-an/trieu-an-mobile-RN	0
 # blazeup-microservice-sa-plans	https://github.com/blazeupai/blazeup-microservice-sa-plans.git	Documents/terralogic/blazeup-microservice-sa-plans	0
 home	-	.	0
+bifat	-	Documents/personal/bifat	0
+bifat-platform	https://github.com/BileTeck-Company/bifat-platform.git	Documents/personal/bifat/platform	0
+bifat-shared	https://github.com/BileTeck-Company/bifat-shared.git	Documents/personal/bifat/shared	0
+bifat-backend	https://github.com/BileTeck-Company/bifat-backend.git	Documents/personal/bifat/backend	0
+bifat-admin	https://github.com/BileTeck-Company/bifat-admin.git	Documents/personal/bifat/admin	0
+bifat-portfolio	https://github.com/BileTeck-Company/bifat-portfolio.git	Documents/personal/bifat/portfolio	0
+bifat-merchant	https://github.com/BileTeck-Company/bifat-merchant.git	Documents/personal/bifat/merchant	0
+bifat-customer	https://github.com/BileTeck-Company/bifat-customer.git	Documents/personal/bifat/customer	0
