@@ -11,3 +11,4 @@
 - [Gia Phả project](gia-pha-project.md) — family-tree SaaS, 7 repos giapha-* in BileTeck-Company; local ~/Documents/personal/gia-pha; read platform/TIEP-TUC.md
 - [BileTeck auth tokens](bileteck-auth-tokens.md) — all BileTeck apps must use JWT access + rotating refresh token (BileEdu pattern)
 - [BiFat project](bifat-project.md) — food-ordering "quán tự giao"; ~/Documents/personal/bifat, repos bifat-*; Xanh SM-like style, 5 languages
+- [Push for handoff](feedback-push-for-handoff.md) — push repos incrementally + TIEP-TUC.md so user can pull on another machine
