@@ -12,3 +12,4 @@
 - [BileTeck auth tokens](bileteck-auth-tokens.md) — all BileTeck apps must use JWT access + rotating refresh token (BileEdu pattern)
 - [BiFat project](bifat-project.md) — food-ordering "quán tự giao"; ~/Documents/personal/bifat, repos bifat-*; Xanh SM-like style, 5 languages
 - [Push for handoff](feedback-push-for-handoff.md) — push repos incrementally + TIEP-TUC.md so user can pull on another machine
+- [Test on CI, not user Mac](feedback-test-on-ci.md) — no local test/build/simulator; verify via GitHub Actions
