@@ -23,4 +23,4 @@ metadata:
 
 2026-12-07: Local folders regrouped (local only, GitHub unchanged): `BiOder/` (was fnb), `BileEdu/` (backend, frontend, frontend-m17-hr, platform-api, platform-web, mobile, bileedu-website, document, .worktrees), `Websites/` (bileteck-website + showcase repos, must stay siblings), `learn/` unchanged. Map in ~/Documents/BileTeck/BO-CUC-THU-MUC.md.
 
-2026-12-08: User deleted showcase projects bileedu-launch, canho-portfolio (vong-thien), hu-finance, lam-chau, nhip-studio (local, GitHub, portfolio, session). Only gio-mua + vibetyper remain.
+2026-12-08: User deleted showcase projects bileedu-launch, canho-portfolio (vong-thien), hu-finance, lam-chau, nhip-studio (local, GitHub, portfolio, session). Only gio-mua + vibetyper remain. NOTE (checked 2026-12-26): those 5 repos still exist on GitHub BileTeck-Company (only local copies gone).
